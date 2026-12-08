@@ -17,6 +17,18 @@
       hotsInternal = localStorage.getItem('hots_internal') === '1';
     } catch (err) {}
     gtag('config', 'G-B97T9NSD88', hotsInternal ? { traffic_type: 'internal' } : {});
+    // CRM: guardar de dónde llegó la visita (primera página de la sesión, referencia y UTM)
+    try {
+      if (!sessionStorage.getItem('hots_src')) {
+        var qs = new URLSearchParams(location.search);
+        sessionStorage.setItem('hots_src', JSON.stringify({
+          landing: location.pathname + location.search,
+          referrer: document.referrer || '',
+          utm_source: qs.get('utm_source') || '', utm_medium: qs.get('utm_medium') || '',
+          utm_campaign: qs.get('utm_campaign') || ''
+        }));
+      }
+    } catch (err) {}
     // GA4: track every WhatsApp click (page + link text)
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[href*="wa.me"]');
@@ -746,6 +758,8 @@
     .btn-modal-email { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; padding: 15px 20px; border-radius: 40px; border: none; background: var(--navy); color: white; font-family: var(--font-body); font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: background .25s, transform .25s; }
     .btn-modal-email:hover { background: var(--navy-mid); transform: translateY(-2px); }
     .modal-note { text-align: center; font-size: .65rem; color: var(--text-light); line-height: 1.55; padding: 4px 22px 18px; }
+    .modal-note.modal-privacy { padding-top: 0; margin-top: -10px; }
+    .modal-note.modal-privacy a { color: inherit; text-decoration: underline; }
     #modal-success { display: none; flex-direction: column; align-items: center; text-align: center; padding: 52px 32px; }
     #modal-success.show { display: flex; }
     .succ-ico { font-size: 3.6rem; margin-bottom: 16px; }
@@ -1706,6 +1720,9 @@
             <span class="err" data-i18n="modal.occ.err">Please select an occasion.</span>
           </div>
 
+          <!-- Anti-spam: campo oculto que solo rellenan los bots -->
+          <input type="text" id="f-website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
+
           <!-- Approximate Budget (general modal only) -->
           <div class="fg span2" id="fg-budget">
             <label for="f-budget" data-i18n="modal.budget.lbl">Approximate Budget <span style="font-weight:400;color:var(--text-light)">(optional)</span></label>
@@ -1729,6 +1746,7 @@
         <button class="btn-modal-email" onclick="sendRequest('email')" data-i18n="modal.btn.email">✉️ &nbsp;Discover My Experience (Email)</button>
       </div>
       <p class="modal-note" data-i18n="modal.note">Clicking will open WhatsApp or your email app with the details pre-filled. Our team responds in minutes.</p>
+      <p class="modal-note modal-privacy" data-i18n="modal.privacy">We keep your details only to reply to your request and follow up on your booking. <a href="privacy-policy.html" target="_blank">Privacy Policy</a></p>
     </div>
 
     <div id="modal-success">
@@ -2099,6 +2117,10 @@ function sendRequest(channel) {
     ...budgetLine,'',
     'Hi! I\'d like to get a quote. Could you confirm availability? 🙏',
   ];
+  saveLead({
+    name, phone, date: document.getElementById('f-date').value, guests: ppl, occasion: occ,
+    yacht: y ? y.name : '', marina: y ? y.loc : '', budget, channel
+  });
   const text    = lines.join('\n');
   const subject = y ? `Booking Request — ${y.name}` : 'Quote Request — Heart of the Sea';
   if (channel === 'whatsapp') {
@@ -2177,6 +2199,24 @@ function trackFormStart() {
   body.addEventListener('focusin', trackFormStart);
   body.addEventListener('click', trackFormStart);
 })();
+
+/* ---- CRM: guardar cada solicitud en la hoja "Heart of the Sea - Leads web (CRM)" ---- */
+const LEADS_URL = 'https://script.google.com/macros/s/AKfycbyB26DJv4fos_JVwHH27sywmyG1IHbxPcIRXq1oebRTE3hVwonKLdr4Hv6DLkZRSqXA/exec';
+function saveLead(lead) {
+  try {
+    let src = {};
+    try { src = JSON.parse(sessionStorage.getItem('hots_src') || '{}'); } catch (e) {}
+    const hp = document.getElementById('f-website');
+    const payload = Object.assign({}, src, lead, {
+      lang: window.LANG || 'en',
+      device: /Mobi|Android/i.test(navigator.userAgent) ? 'Móvil' : 'Ordenador',
+      website: hp ? hp.value : ''
+    });
+    // text/plain evita la comprobación CORS previa; keepalive deja terminar el envío aunque se abra WhatsApp
+    fetch(LEADS_URL, { method: 'POST', mode: 'no-cors', keepalive: true,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+  } catch (e) {}
+}
 
 /* ---- Direct WhatsApp question (no form) ---- */
 function setDirectWa(yachtName) {
@@ -2412,6 +2452,7 @@ const TRANSLATIONS = {
     'modal.occ.corp':'💼 Corporate Event','modal.occ.just':'⛵ Just Because',
     'modal.btn.wa':'Discover My Experience (WhatsApp)',
     'modal.btn.email':'✉️ &nbsp;Discover My Experience (Email)',
+    'modal.privacy':'We keep your details only to reply to your request and follow up on your booking. <a href="privacy-policy.html" target="_blank">Privacy Policy</a>',
     'modal.direct.wa':'Ask about this yacht on WhatsApp',
     'modal.direct.wa.gen':'Ask us on WhatsApp',
     'modal.direct.note':'Quick question? Message us directly — no form needed. Or fill in the details below for a full quote.',
@@ -2521,6 +2562,7 @@ const TRANSLATIONS = {
     'modal.occ.corp':'💼 Evento Corporativo','modal.occ.just':'⛵ Por Puro Placer',
     'modal.btn.wa':'Descubre Mi Experiencia (WhatsApp)',
     'modal.btn.email':'✉️ &nbsp;Descubre Mi Experiencia (Email)',
+    'modal.privacy':'Guardamos tus datos solo para responder a tu solicitud y dar seguimiento a tu reserva. <a href="privacy-policy.html" target="_blank">Política de privacidad</a>',
     'modal.direct.wa':'Pregunta por este yate en WhatsApp',
     'modal.direct.wa.gen':'Pregúntanos por WhatsApp',
     'modal.direct.note':'¿Una pregunta rápida? Escríbenos directo, sin formulario. O completa los datos de abajo para una cotización completa.',
