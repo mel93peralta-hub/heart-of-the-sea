@@ -9,6 +9,7 @@
     gtag('js', new Date());
     // Tráfico interno: abrir la web una vez con ?equipo=1 marca este dispositivo (?equipo=0 lo desmarca).
     // GA4 excluye esas visitas con el filtro de datos "Internal Traffic".
+    // En esos dispositivos tampoco se guarda el formulario en la hoja de leads ni se envían eventos a Meta.
     var hotsInternal = false;
     try {
       var eq = new URLSearchParams(location.search).get('equipo');
@@ -17,6 +18,17 @@
       hotsInternal = localStorage.getItem('hots_internal') === '1';
     } catch (err) {}
     gtag('config', 'G-B97T9NSD88', hotsInternal ? { traffic_type: 'internal' } : {});
+    // Aviso breve al marcar o desmarcar este dispositivo (solo aparece al abrir la web con ?equipo=1 o ?equipo=0)
+    var teamMsg = eq === '1' ? 'Dispositivo del equipo marcado: sus visitas y envíos no cuentan en las estadísticas ni en la hoja de leads.'
+                : eq === '0' ? 'Marca del equipo quitada: este dispositivo vuelve a contar como visita real.' : '';
+    if (teamMsg) document.addEventListener('DOMContentLoaded', function () {
+      var n = document.createElement('div');
+      n.setAttribute('role', 'status');
+      n.textContent = teamMsg;
+      n.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:12px 18px;background:var(--navy,#041b3f);color:#fff;font:14px/1.45 system-ui,-apple-system,sans-serif;text-align:center;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.35);z-index:2147483647';
+      document.body.appendChild(n);
+      setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 7000);
+    });
     // CRM: guardar de dónde llegó la visita (primera página de la sesión, referencia y UTM)
     try {
       if (!sessionStorage.getItem('hots_src')) {
@@ -2204,6 +2216,7 @@ function trackFormStart() {
 const LEADS_URL = 'https://script.google.com/macros/s/AKfycbyB26DJv4fos_JVwHH27sywmyG1IHbxPcIRXq1oebRTE3hVwonKLdr4Hv6DLkZRSqXA/exec';
 function saveLead(lead) {
   try {
+    if (typeof hotsInternal !== 'undefined' && hotsInternal) return; // dispositivo del equipo: no se guarda en la hoja
     let src = {};
     try { src = JSON.parse(sessionStorage.getItem('hots_src') || '{}'); } catch (e) {}
     const hp = document.getElementById('f-website');
@@ -2657,6 +2670,8 @@ if ('IntersectionObserver' in window) {
 </script>
 
 <script>
+  // Dispositivo del equipo (?equipo=1): Meta Pixel apagado (fbq vacío, no se carga fbevents.js)
+  if (typeof hotsInternal !== 'undefined' && hotsInternal) window.fbq = function () {};
   !function(f,b,e,v,n,t,s)
   {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
   n.callMethod.apply(n,arguments):n.queue.push(arguments)};
