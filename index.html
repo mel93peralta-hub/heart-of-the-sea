@@ -2098,6 +2098,8 @@ function fmtDate(raw) {
 
 function sendRequest(channel) {
   if (!validateForm()) return;
+  // Every submitted form also counts as a started form (in case no field was touched first)
+  trackFormStart();
   const y     = activeYacht;
   const name  = document.getElementById('f-name').value.trim();
   const phone = document.getElementById('f-phone').value.trim();
@@ -2227,7 +2229,7 @@ function saveLead(lead) {
     });
     // text/plain evita la comprobación CORS previa; keepalive deja terminar el envío aunque se abra WhatsApp
     fetch(LEADS_URL, { method: 'POST', mode: 'no-cors', keepalive: true,
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) }).catch(function () {});
   } catch (e) {}
 }
 
